@@ -235,9 +235,24 @@ Log Engine 暴露 Prometheus 指标：
 - `netxfw_log_rules_triggered_total`
 - `netxfw_log_blocks_total`
 
-### 7.2 健康检查
+### 7.2 健康检查与状态
+
+Web 服务提供通用健康检查端点：
+
 ```bash
-curl http://localhost:11811/api/log-engine/health
+curl http://localhost:11811/health
+```
+
+Log Engine 的运行状态可通过 CLI 查看：
+
+```bash
+sudo netxfw system status
+```
+
+Log Engine 指标由 Prometheus 端点 `/metrics` 暴露（默认需要 metrics token 认证；未配置 token 时开放访问）：
+
+```bash
+curl http://localhost:11811/metrics
 ```
 
 ## 相关文档

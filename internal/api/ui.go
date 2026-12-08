@@ -21,7 +21,7 @@ const uiHTML = `
         <div class="container d-flex justify-content-between">
             <a class="navbar-brand" href="#">[SHIELD] netxfw <small class="text-muted">Management</small></a>
             <div class="d-flex align-items-center">
-                <input type="password" id="web-token" class="form-control form-control-sm me-2" placeholder="Auth Token" onchange="saveToken(this.value)" style="width: 150px;">
+                <input type="password" id="web-token" class="form-control form-control-sm me-2" placeholder="Master Token" onchange="saveToken(this.value)" style="width: 150px;">
                 <span id="auth-status" class="badge bg-secondary">Unknown Auth</span>
             </div>
         </div>
@@ -187,10 +187,31 @@ const uiHTML = `
             return headers;
         }
 
+        function login(token) {
+            return fetch('/api/login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({token: token})
+            }).then(r => {
+                if (!r.ok) return null;
+                return r.json().then(data => data.token || null);
+            }).catch(() => null);
+        }
+
         function saveToken(token) {
-            localStorage.setItem('netxfw_token', token);
-            refreshRules();
-            refreshStats();
+            login(token.trim()).then(jwt => {
+                if (!jwt) {
+                    localStorage.removeItem('netxfw_token');
+                    updateAuthStatus(false);
+                    return;
+                }
+                localStorage.setItem('netxfw_token', jwt);
+                updateAuthStatus(true);
+                refreshRules();
+                refreshStats();
+            });
         }
 
         function updateAuthStatus(ok) {
@@ -209,8 +230,8 @@ const uiHTML = `
                 updateAuthStatus(r.ok);
                 return r.json();
             }).then(data => {
-                document.getElementById('pass-count').innerText = data.pass.toLocaleString();
-                document.getElementById('drop-count').innerText = data.drop.toLocaleString();
+                document.getElementById('pass-count').innerText = data.packets.passed.toLocaleString();
+                document.getElementById('drop-count').innerText = data.packets.dropped.toLocaleString();
             }).catch(e => console.error('Auth error', e));
 
             fetch('/api/conntrack', { headers: getAuthHeaders() })
@@ -234,6 +255,14 @@ const uiHTML = `
                 });
         }
 
+        function splitEntry(value, marker) {
+            const idx = value.indexOf(marker);
+            if (idx === -1) {
+                return [value, ''];
+            }
+            return [value.substring(0, idx), value.substring(idx + marker.length).replace(')', '')];
+        }
+
         function refreshRules() {
             const search = document.getElementById('rule-search').value;
             fetch('/api/rules?search=' + encodeURIComponent(search), { headers: getAuthHeaders() }).then(r => {
@@ -246,13 +275,14 @@ const uiHTML = `
                 const btbody = document.getElementById('blacklist-table');
                 btbody.innerHTML = '';
                 if (data.blacklist) {
-                    for (const [cidr, count] of Object.entries(data.blacklist)) {
+                    data.blacklist.forEach(entry => {
+                        const ip = splitEntry(entry.IP, ' (hits: ')[0];
                         btbody.innerHTML += '<tr>' +
-                                '<td><code>' + cidr + '</code></td>' +
-                                '<td>' + count + '</td>' +
-                                '<td><button class="btn btn-sm btn-danger" onclick="removeRule(\'blacklist\', \'' + cidr + '\')">Unlock</button></td>' +
+                                '<td><code>' + ip + '</code></td>' +
+                                '<td>' + entry.Counter + '</td>' +
+                                '<td><button class="btn btn-sm btn-danger" onclick="removeRule(\'blacklist\', \'' + ip + '\')">Unlock</button></td>' +
                             '</tr>';
-                    }
+                    });
                 }
                 document.getElementById('blacklist-count').innerText =
                     (data.totalBlacklist > limit ? '(Showing ' + limit + ' of ' + data.totalBlacklist + ')' : '(' + data.totalBlacklist + ')');
@@ -261,14 +291,15 @@ const uiHTML = `
                 const wtbody = document.getElementById('whitelist-table');
                 wtbody.innerHTML = '';
                 if (data.whitelist) {
-                    for (const [cidr, port] of Object.entries(data.whitelist)) {
-                        let info = port > 1 ? "Port: " + port : "Full Access";
+                    data.whitelist.forEach(entry => {
+                        const parts = splitEntry(entry, ' (port: ');
+                        const info = parts[1] ? "Port: " + parts[1] : "Full Access";
                         wtbody.innerHTML += '<tr>' +
-                                '<td><code>' + cidr + '</code></td>' +
+                                '<td><code>' + parts[0] + '</code></td>' +
                                 '<td><span class="badge bg-success">' + info + '</span></td>' +
-                                '<td><button class="btn btn-sm btn-outline-danger" onclick="removeRule(\'whitelist\', \'' + cidr + '\')">Remove</button></td>' +
+                                '<td><button class="btn btn-sm btn-outline-danger" onclick="removeRule(\'whitelist\', \'' + parts[0] + '\')">Remove</button></td>' +
                             '</tr>';
-                    }
+                    });
                 }
                 document.getElementById('whitelist-count').innerText =
                     (data.totalWhitelist > limit ? '(Showing ' + limit + ' of ' + data.totalWhitelist + ')' : '(' + data.totalWhitelist + ')');
@@ -277,20 +308,19 @@ const uiHTML = `
                 const ptbody = document.getElementById('ipport-table');
                 ptbody.innerHTML = '';
                 if (data.ipPortRules) {
-                    for (const [key, action] of Object.entries(data.ipPortRules)) {
-                        const lastColon = key.lastIndexOf(':');
-                        const ip = key.substring(0, lastColon);
-                        const port = key.substring(lastColon + 1);
-                        const policy = (action === "allow" || action === 1) ? "ALLOW" : "DENY";
-                        const badgeClass = (action === "allow" || action === 1) ? "bg-success" : "bg-danger";
+                    data.ipPortRules.forEach(rule => {
+                        const policy = rule.Action === 1 ? "ALLOW" : "DENY";
+                        const badgeClass = rule.Action === 1 ? "bg-success" : "bg-danger";
+                        const host = rule.IP.includes(':') ? '[' + rule.IP + ']' : rule.IP;
+                        const key = host + ':' + rule.Port;
 
                         ptbody.innerHTML += '<tr>' +
-                                '<td><code>' + ip + '</code></td>' +
-                                '<td>' + port + '</td>' +
+                                '<td><code>' + rule.IP + '</code></td>' +
+                                '<td>' + rule.Port + '</td>' +
                                 '<td><span class="badge ' + badgeClass + '">' + policy + '</span></td>' +
                                 '<td><button class="btn btn-sm btn-outline-danger" onclick="removeRule(\'ip_port_rules\', \'' + key + '\')">Remove</button></td>' +
                             '</tr>';
-                    }
+                    });
                 }
                 document.getElementById('ipport-count').innerText =
                     (data.totalIPPort > limit ? '(Showing ' + limit + ' of ' + data.totalIPPort + ')' : '(' + data.totalIPPort + ')');
@@ -362,7 +392,7 @@ const uiHTML = `
         }
 
         // Init
-        document.getElementById('web-token').value = localStorage.getItem('netxfw_token') || '';
+        document.getElementById('web-token').value = '';
         refreshStats();
         refreshRules();
         setInterval(refreshStats, 3000);

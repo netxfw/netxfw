@@ -97,45 +97,57 @@ GET /api/stats
 
 ### Rule Management
 
-#### Get All Rules
+#### Get Rules
 ```
-GET /api/rules
+GET /api/rules?search=<keyword>&limit=<count>
 ```
-**Response Example**:
+Returns three groups of data: blacklist, whitelist, and IP+Port rules:
 ```json
 {
-  "rules": [
-    {
-      "ip": "192.168.1.100",
-      "port": 80,
-      "action": "allow"
-    }
-  ]
+  "blacklist": [
+    {"IP": "192.168.1.100/32 (hits: 12)", "ExpiresAt": 0, "Counter": 12}
+  ],
+  "totalBlacklist": 1,
+  "whitelist": ["10.0.0.1/32", "10.0.0.2/32 (port: 8080)"],
+  "totalWhitelist": 2,
+  "ipPortRules": [
+    {"IP": "192.168.1.0/24", "Port": 80, "Action": 1}
+  ],
+  "totalIPPort": 1,
+  "limit": 100
 }
 ```
+Field notes:
+- `blacklist[].IP` carries a ` (hits: N)` suffix when the hit count is greater than 0; the hit count is also returned in `Counter`.
+- Whitelist strings carry a ` (port: N)` suffix when a port is specified; otherwise the entry allows all ports.
+- `ipPortRules[].Action`: `1` means allow, `0`/`2` means deny.
 
-#### Add Rule
+#### Add/Remove/Clear Rules
 ```
 POST /api/rules
 ```
 **Request Body**:
 ```json
 {
-  "ip": "192.168.1.100",
-  "port": 80,
-  "action": "allow"
+  "type": "blacklist",
+  "action": "add",
+  "cidr": "192.168.1.100/32"
 }
 ```
+Field notes:
+- `type`: `blacklist`, `whitelist`, or `ip_port_rules`
+- `action`: `add`, `remove`, or `clear` (`clear` only supports `blacklist`/`whitelist`)
+- `cidr`:
+  - `blacklist`: IP or CIDR
+  - `whitelist`: IP or CIDR; use `CIDR:port` to specify a port
+  - `ip_port_rules`: use `IP:Port:Action` when adding (Action is `allow`/`deny`) and `IP:Port` when removing
 
-#### Delete Rule
-```
-DELETE /api/rules
-```
-**Request Body**:
+Example: add an IP+Port deny rule
 ```json
 {
-  "ip": "192.168.1.100",
-  "port": 80
+  "type": "ip_port_rules",
+  "action": "add",
+  "cidr": "192.168.1.100:80:deny"
 }
 ```
 

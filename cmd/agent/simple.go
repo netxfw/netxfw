@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"net"
 	"strconv"
 	"time"
 
@@ -292,10 +293,27 @@ var SimpleWebCmd = &cobra.Command{
 		configFile, _ := cmd.Flags().GetString("config")
 		executor := NewCommandExecutor(cmd).WithConfig(configFile)
 
-		executor.Do(func() error {
-			fmt.Println("[Web] Interface: http://localhost:8080")
+		if err := executor.EnsureMode().ApplyFlags().Do(func() error {
+			cfg, err := executor.LoadConfig()
+			if err != nil {
+				return fmt.Errorf("[ERROR] Failed to load configuration: %v", err)
+			}
+
+			web := cfg.Web
+			if !web.Enabled {
+				fmt.Println("[Web] Interface: Disabled")
+				return nil
+			}
+
+			bind := web.Bind
+			if bind == "" {
+				bind = "127.0.0.1"
+			}
+			fmt.Printf("[Web] Interface: http://%s\n", net.JoinHostPort(bind, strconv.Itoa(web.Port)))
 			return nil
-		})
+		}); err != nil {
+			reportCommandError(cmd, err)
+		}
 	},
 }
 

@@ -180,9 +180,24 @@ Log Engine exposes Prometheus metrics:
 - `netxfw_log_rules_triggered_total`
 - `netxfw_log_blocks_total`
 
-### 7.2 Health Check
+### 7.2 Health Check and Status
+
+The web service exposes a generic health endpoint:
+
 ```bash
-curl http://localhost:11811/api/log-engine/health
+curl http://localhost:11811/health
+```
+
+Log Engine runtime status can be queried via the CLI:
+
+```bash
+sudo netxfw system status
+```
+
+Log Engine metrics are exposed through the Prometheus `/metrics` endpoint (token authentication is required when a metrics token is configured; access is open when it is empty):
+
+```bash
+curl http://localhost:11811/metrics
 ```
 
 ## Related Documentation

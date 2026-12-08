@@ -97,45 +97,57 @@ GET /api/stats
 
 ### 规则管理
 
-#### 获取所有规则
+#### 获取规则
 ```
-GET /api/rules
+GET /api/rules?search=<关键字>&limit=<数量>
 ```
-**响应示例**:
+返回黑名单、白名单与 IP+Port 规则三组数据：
 ```json
 {
-  "rules": [
-    {
-      "ip": "192.168.1.100",
-      "port": 80,
-      "action": "allow"
-    }
-  ]
+  "blacklist": [
+    {"IP": "192.168.1.100/32 (hits: 12)", "ExpiresAt": 0, "Counter": 12}
+  ],
+  "totalBlacklist": 1,
+  "whitelist": ["10.0.0.1/32", "10.0.0.2/32 (port: 8080)"],
+  "totalWhitelist": 2,
+  "ipPortRules": [
+    {"IP": "192.168.1.0/24", "Port": 80, "Action": 1}
+  ],
+  "totalIPPort": 1,
+  "limit": 100
 }
 ```
+字段说明：
+- `blacklist[].IP` 在命中次数大于 0 时附带 ` (hits: N)` 后缀，命中次数同时通过 `Counter` 返回。
+- `whitelist` 中的字符串在指定端口时附带 ` (port: N)` 后缀，否则表示全端口放行。
+- `ipPortRules[].Action`：`1` 为允许，`0`/`2` 为拒绝。
 
-#### 添加规则
+#### 添加/删除/清空规则
 ```
 POST /api/rules
 ```
 **请求体**:
 ```json
 {
-  "ip": "192.168.1.100",
-  "port": 80,
-  "action": "allow"
+  "type": "blacklist",
+  "action": "add",
+  "cidr": "192.168.1.100/32"
 }
 ```
+字段说明：
+- `type`：`blacklist`、`whitelist` 或 `ip_port_rules`
+- `action`：`add`、`remove` 或 `clear`（`clear` 仅支持 `blacklist`/`whitelist`）
+- `cidr`：
+  - `blacklist`：IP 或 CIDR
+  - `whitelist`：IP 或 CIDR，可写成 `CIDR:port` 指定端口
+  - `ip_port_rules`：添加时格式为 `IP:Port:Action`（Action 为 `allow`/`deny`），删除时格式为 `IP:Port`
 
-#### 删除规则
-```
-DELETE /api/rules
-```
-**请求体**:
+示例：添加 IP+Port 拒绝规则
 ```json
 {
-  "ip": "192.168.1.100",
-  "port": 80
+  "type": "ip_port_rules",
+  "action": "add",
+  "cidr": "192.168.1.100:80:deny"
 }
 ```
 

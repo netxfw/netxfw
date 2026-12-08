@@ -165,13 +165,20 @@ check_file() {
         
         TOTAL_LINKS=$((TOTAL_LINKS + 1))
         
+        # 忽略锚点，仅校验文件路径
+        # Ignore anchors and validate the file path only
+        local path_link="${link%%#*}"
+        if [[ -z "$path_link" ]]; then
+            continue
+        fi
+
         # 解析相对路径
         # Resolve relative path
         local target=""
-        if [[ "$link" =~ ^\.\. ]]; then
-            target=$(cd "$dir" 2>/dev/null && realpath -m "$link" 2>/dev/null)
+        if [[ "$path_link" =~ ^\.\. ]]; then
+            target=$(cd "$dir" 2>/dev/null && realpath -m "$path_link" 2>/dev/null)
         else
-            target="$dir/$link"
+            target="$dir/$path_link"
         fi
         
         # 检查文件是否存在
